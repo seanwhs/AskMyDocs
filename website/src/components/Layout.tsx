@@ -38,6 +38,7 @@ export default function Layout() {
       <footer className="border-t border-slate-200 bg-surface no-print">
         <div className="mx-auto max-w-7xl px-4 py-6 text-sm text-slate-600">
           AI Engineering from Zero to Production — Draft Edition · Sean Wong · FOSS release (MIT code, CC BY-SA 4.0 text &amp; figures). Sample data notice: all NimbusCloud content, queries, timings and metrics are illustrative modeling parameters, not measurements of a real system.
+          <span className="mt-1 block text-xs text-slate-400">bundle build {__BUILD_STAMP__} — if a page misbehaves, hard-refresh (Ctrl+Shift+R) to pick up the latest bundle.</span>
         </div>
       </footer>
     </div>

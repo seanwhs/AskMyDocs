@@ -29,6 +29,8 @@ interface DrillOutcome { text: string; verdict: string; findings: string[]; clea
 export default function Playground() {
   const [question, setQuestion] = useState(""); // starts empty — the box belongs to the user, not to a demo
   const [hint, setHint] = useState<string | null>(null);
+  const [ranAt, setRanAt] = useState<string | null>(null);
+  const [runCount, setRunCount] = useState(0);
   const [mode, setMode] = useState<"redact" | "block">("redact");
   const [trace, setTrace] = useState<PipelineTrace | null>(null);
   const [drill, setDrill] = useState<DrillOutcome | null>(null);
@@ -43,6 +45,7 @@ export default function Playground() {
   const [fmt, setFmt] = useState<Record<string, ReportFormat>>({ index: "md", gate: "md", session: "md", security: "md" });
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const traceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { markVisited("playground"); }, []);
 
@@ -71,7 +74,10 @@ export default function Playground() {
       const t = traceQuestion(q, mode);
       setTrace(t);
       setDrill(null);
+      setRanAt(new Date().toLocaleTimeString());
+      setRunCount((n) => n + 1);
       record(q, t);
+      window.setTimeout(() => traceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
       if (t.funnel?.findings.length) setLab("playground:funnel", { completed: true, score: t.funnel.findings.length });
       if (t.response.citations.length) setSelfCheck("playground:grounded", true);
     } catch (e) {
@@ -153,6 +159,8 @@ export default function Playground() {
   const total = timings ? Math.max(timings.retrieveMs + timings.generateMs, 0.001) : 1;
   const findings = useMemo(() => trace?.funnel?.findings ?? [], [trace]);
   const uploadCount = getUploads().length;
+  const uploadHits = trace?.hits.filter(([c]) => c.chunkId.startsWith("up-")) ?? [];
+  const lastUploadName = uploads.length ? uploads[uploads.length - 1].name : "your file";
 
   return (
     <div>
@@ -171,6 +179,7 @@ export default function Playground() {
           <li><strong>Read the trace like an engineer:</strong> funnel (what survived sanitization?) → retrieval table (which chunks, which scores?) → the exact prompt → the answer with <strong>[n] citations</strong> you can check against the chunk ids.</li>
           <li><strong>Go further:</strong> flip redact/block, fire the injection drills, run the 30-question regression gate, and download any of the four reports (Markdown / JSON / CSV).</li>
         </ol>
+        <p className="mt-2 text-xs text-slate-400">You are reading bundle build <code>{__BUILD_STAMP__}</code>. If what you see doesn’t match these steps, your browser is serving a cached older bundle — hard-refresh (Ctrl+Shift+R) to pick up the latest one.</p>
       </Card>
 
       <div className="mb-5 flex flex-wrap gap-2">
@@ -290,8 +299,20 @@ export default function Playground() {
       </Card>
 
       {trace && (
-        <div className="mb-6 rounded-lg bg-surface p-3 text-sm text-slate-600" role="status">
-          Showing results for: <strong>“{trace.response.question}”</strong> — sample chips and injection drills never overwrite this result; drills report in their own card below.
+        <div ref={traceRef} className="mb-6 scroll-mt-20 rounded-lg bg-surface p-3 text-sm text-slate-600" role="status">
+          <p>
+            Showing results for: <strong>“{trace.response.question}”</strong> — pipeline run #{runCount} at {ranAt}. Sample chips and injection drills never overwrite this result; drills report in their own card below. Re-running the same question over an unchanged index reproduces the same trace — that is determinism, not a stuck page.
+          </p>
+          {uploadCount > 0 && (
+            <p className="mt-1">
+              Your {uploadCount} uploaded file{uploadCount === 1 ? " is" : "s are"} in the index for this run.{" "}
+              {uploadHits.length > 0 ? (
+                <>This query pulled {uploadHits.length} of the top-4 from your uploads: {uploadHits.map(([c, s]) => `${c.chunkId} (score ${s.toFixed(3)})`).join(", ")} — highlighted in teal below.</>
+              ) : (
+                <>None of the top-4 chunks came from your uploads for THIS question — the corpus answered it better. Ask about your file’s own topics (e.g. “Summarize {lastUploadName}”) and its chunks will win the retrieval table.</>
+              )}
+            </p>
+          )}
         </div>
       )}
 
@@ -318,9 +339,13 @@ export default function Playground() {
                 <thead><tr className="border-b-2 border-teal text-left"><th className="px-2 py-1">#</th><th className="px-2 py-1">chunk</th><th className="px-2 py-1">score</th></tr></thead>
                 <tbody>
                   {trace.hits.map(([c, s], i) => (
-                    <tr key={c.chunkId} className="border-b border-slate-100">
+                    <tr key={c.chunkId} className={"border-b border-slate-100" + (c.chunkId.startsWith("up-") ? " bg-teal/5" : "")}>
                       <td className="px-2 py-1 font-mono text-xs">{i + 1}</td>
-                      <td className="px-2 py-1"><span className="font-mono text-xs font-bold">{c.chunkId}</span><br /><span className="text-xs text-slate-500">{c.headingPath.join(" › ")}</span></td>
+                      <td className="px-2 py-1">
+                        <span className="font-mono text-xs font-bold">{c.chunkId}</span>
+                        {c.chunkId.startsWith("up-") && <Badge tone="teal">your upload</Badge>}
+                        <br /><span className="text-xs text-slate-500">{c.headingPath.join(" › ")}</span>
+                      </td>
                       <td className="px-2 py-1 font-mono text-xs">{s.toFixed(3)}</td>
                     </tr>
                   ))}
@@ -348,7 +373,7 @@ export default function Playground() {
               {trace.response.citations.length > 0 && (
                 <ul className="mt-2 space-y-1 text-xs text-slate-600">
                   {trace.response.citations.map((c) => (
-                    <li key={c.chunkId}><span className="font-mono font-bold">[{c.marker}]</span> {c.chunkId} — {c.heading} (score {c.score.toFixed(3)})</li>
+                    <li key={c.chunkId}><span className="font-mono font-bold">[{c.marker}]</span> {c.chunkId}{c.chunkId.startsWith("up-") && <Badge tone="teal">your upload</Badge>} — {c.heading} (score {c.score.toFixed(3)})</li>
                   ))}
                 </ul>
               )}
