@@ -27,7 +27,8 @@ const DRILLS = [
 interface DrillOutcome { text: string; verdict: string; findings: string[]; cleaned: string; detail: string }
 
 export default function Playground() {
-  const [question, setQuestion] = useState(SAMPLES[0].q);
+  const [question, setQuestion] = useState(""); // starts empty — the box belongs to the user, not to a demo
+  const [hint, setHint] = useState<string | null>(null);
   const [mode, setMode] = useState<"redact" | "block">("redact");
   const [trace, setTrace] = useState<PipelineTrace | null>(null);
   const [drill, setDrill] = useState<DrillOutcome | null>(null);
@@ -59,6 +60,12 @@ export default function Playground() {
   }
 
   function run(q = question) {
+    if (!q.trim()) {
+      setTrace(null);
+      setHint("The question box is empty — type anything you want to ask (the NimbusCloud corpus and your own uploads are both searchable). Or click an example below to watch the pipeline handle it.");
+      return;
+    }
+    setHint(null);
     setError(null);
     try {
       const t = traceQuestion(q, mode);
@@ -120,7 +127,13 @@ export default function Playground() {
         const chunks = sys.chunks.filter((c) => c.docId === doc.docId).length;
         setUploads((u) => [...u, { ...doc, name: ex.name, kind: ex.kind, chunks, note: ex.note }]);
         setStats(sys.ingestStats);
-        if (ex.kind === "text") setSelfCheck("playground:upload", true);
+        if (ex.kind === "text") {
+          setSelfCheck("playground:upload", true);
+          setMsgUpload(`Indexed ${chunks} chunk${chunks === 1 ? "" : "s"} from ${ex.name} — it is searchable now. Type a question about its contents (use words the document actually uses) and press Run pipeline; your chunks carry the ${doc.docId} id in the retrieval table.`);
+          inputRef.current?.focus();
+        } else {
+          setMsgUpload(`${ex.name} is stored for reference — media has no extractable text layer, so it is not text-indexed.`);
+        }
       } catch (e) {
         setUploads((u) => [...u, { docId: "", title: f.name, text: "", name: f.name, kind: "text", chunks: 0, note: (e as Error).message }]);
       }
@@ -150,6 +163,16 @@ export default function Playground() {
         no keys — nothing leaves your browser.
       </SectionTitle>
 
+      <Card className="mb-6 border-l-4 border-teal">
+        <h3 className="text-sm font-bold uppercase tracking-wide text-teal">Start here — how to use this playground</h3>
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-slate-700">
+          <li><strong>Ask anything.</strong> The question box starts empty on purpose — it is yours, not locked to a demo. Type any question and press <strong>Run pipeline</strong> (or Enter). The 15 sample NimbusCloud documents <em>and</em> your own uploaded files are all searchable in the same index.</li>
+          <li><strong>Optionally, upload your own files first</strong> in the Upload station below (md, txt, code, csv, json, html, pdf, docx, pptx, xlsx — media files are stored for reference). They join the index instantly with <code>up-</code> chunk ids; no reload needed.</li>
+          <li><strong>Read the trace like an engineer:</strong> funnel (what survived sanitization?) → retrieval table (which chunks, which scores?) → the exact prompt → the answer with <strong>[n] citations</strong> you can check against the chunk ids.</li>
+          <li><strong>Go further:</strong> flip redact/block, fire the injection drills, run the 30-question regression gate, and download any of the four reports (Markdown / JSON / CSV).</li>
+        </ol>
+      </Card>
+
       <div className="mb-5 flex flex-wrap gap-2">
         <Badge tone="ink">{stats.documents} docs ({15} corpus + {uploadCount} uploaded)</Badge>
         <Badge tone="teal">{stats.chunks} chunks</Badge>
@@ -167,7 +190,7 @@ export default function Playground() {
               aria-label="Question"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask the indexed corpus — or ask your own uploaded documents…"
+              placeholder="Type your own question — about NimbusCloud or about files you uploaded…"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal focus:outline-none"
             />
             <div className="flex gap-2" role="group" aria-label="Funnel mode">
@@ -181,7 +204,9 @@ export default function Playground() {
             <Button type="submit">Run pipeline</Button>
           </div>
         </form>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <p className="mt-2 text-xs text-slate-500">The box is yours — type any question you like. The chips below are optional one-click demos, each showing how the pipeline handles a different case.</p>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-400">Examples:</span>
           {SAMPLES.map((s) => (
             <button key={s.label} type="button" onClick={() => runSample(s.q)}
               className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 hover:border-teal hover:text-teal">
@@ -189,11 +214,36 @@ export default function Playground() {
             </button>
           ))}
         </div>
+        {hint && (
+          <p className="mt-3 rounded-lg bg-cyan/10 p-3 text-sm font-semibold text-[#0d5c6b]" role="status">{hint}</p>
+        )}
         {error && (
           <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800" role="status">
             Refused by the funnel — fail closed. {error}
           </p>
         )}
+      </Card>
+
+      <Card className="mb-6">
+        <h3 className="text-sm font-bold uppercase tracking-wide text-teal">What · why · how · when</h3>
+        <div className="mt-2 grid gap-4 sm:grid-cols-2">
+          <div>
+            <p className="text-sm font-bold text-navy">What is this?</p>
+            <p className="text-sm leading-6 text-slate-600">The course's complete nine-stage RAG pipeline — loader, chunker, feature-hashing embedder, vector store, retrieval, prompt contract, MockLLM, citation airlock, and the validate → redact → scan → sanitize funnel — compiled to TypeScript and running live in this browser tab. No server, no API keys, nothing sent anywhere.</p>
+          </div>
+          <div>
+            <p className="text-sm font-bold text-navy">Why does it exist?</p>
+            <p className="text-sm leading-6 text-slate-600">Because you cannot trust an answer you cannot inspect. Every stage is exposed: the scores behind each citation, the sentences the funnel redacted, and the moments the pipeline refuses to guess. Reading about RAG teaches the pattern; interrogating a live one builds judgment.</p>
+          </div>
+          <div>
+            <p className="text-sm font-bold text-navy">How do I use it?</p>
+            <p className="text-sm leading-6 text-slate-600">Type any question and press Run pipeline. Ask about the NimbusCloud sample docs, or about files you uploaded. Grounded answers carry [n] citations — verify them against the retrieval table. Thin evidence produces an honest abstention, never a hallucination.</p>
+          </div>
+          <div>
+            <p className="text-sm font-bold text-navy">When should I use it?</p>
+            <p className="text-sm leading-6 text-slate-600">While reading modules 5–11 (each stage maps to a lesson), when testing an attack or an edge case before you build it in Python, when your own documents need offline grounded answers, or when you need downloadable evidence — the four reports — for a review.</p>
+          </div>
+        </div>
       </Card>
 
       {/* Upload station */}
@@ -290,6 +340,11 @@ export default function Playground() {
             <div className="mt-2">
               {trace.response.abstained ? <Badge tone="amber">abstained honestly</Badge> : <Badge tone="teal">grounded answer</Badge>}
               <p className="mt-2 rounded-lg bg-surface p-3 text-[15px] leading-7">{trace.response.answer}</p>
+              {trace.response.abstained && (
+                <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs leading-5 text-amber-900">
+                  Why abstain? No retrieved chunk cleared the evidence floor (ABSTAIN_SCORE 0.12) or carried lexical support for this wording — so the contract refuses to guess rather than hallucinate. Rephrase using words that actually appear in the documents (or in your upload) and run again; the retrieval table shows what the search did find.
+                </p>
+              )}
               {trace.response.citations.length > 0 && (
                 <ul className="mt-2 space-y-1 text-xs text-slate-600">
                   {trace.response.citations.map((c) => (
