@@ -1,0 +1,38 @@
+{
+  "name": "ai-engineering-companion-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Companion website for AI Engineering from Zero to Production (AskMyDocs learning series)",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && node -e \"require('fs').copyFileSync('dist/index.html','dist/404.html')\"",
+    "preview": "vite preview",
+    "serve:dist": "npx serve dist -s",
+    "test": "npx tsc src/lib/askmydocs/engine.ts src/lib/askmydocs/reports.ts --outDir engine-build --module commonjs --target es2022 --skipLibCheck --esModuleInterop && node -e \"require('fs').writeFileSync('engine-build/package.json', JSON.stringify({type:'commonjs'}))\" && node scripts/test-engine.cjs"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.0.6",
+    "@react-three/fiber": "^9.1.2",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.469.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.1.5",
+    "tailwind-merge": "^2.6.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.174.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.7"
+  },
+  "type": "module"
+}
